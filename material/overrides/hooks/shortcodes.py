@@ -86,12 +86,12 @@ def flag(args: str, page: Page, files: Files):
 
 # Create a linkable option
 def option(type: str):
-    _, *_, name = re.split(r"[.:]", type)
+    name = re.split(r"[.:]", type)[-1]
     return f"[`{name}`](#+{type}){{ #+{type} }}\n\n"
 
 # Create a linkable setting - @todo append them to the bottom of the page
 def setting(type: str):
-    _, *_, name = re.split(r"[.*]", type)
+    name = re.split(r"[.*]", type)[-1]
     return f"`{name}` {{ #{type} }}\n\n[{type}]: #{type}\n\n"
 
 # -----------------------------------------------------------------------------
