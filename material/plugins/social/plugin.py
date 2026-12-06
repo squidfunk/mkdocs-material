@@ -180,7 +180,7 @@ class SocialPlugin(BasePlugin[SocialConfig]):
         for file in files:
 
             # As of MkDocs 1.6, abs_src_path is optional for generated files,
-            # so we need to exlude them - see https://t.ly/zRYj7
+            # so we need to exclude them - see https://t.ly/zRYj7
             if not file.abs_src_path:
                 continue
 
@@ -787,7 +787,7 @@ class SocialPlugin(BasePlugin[SocialConfig]):
                     variables = _extract(layer, self.card_env, config)
                     self.card_variables[name].append(variables)
 
-                    # Set default values for for layer size, if not given
+                    # Set default values for layer size, if not given
                     for key, value in layer.size.items():
                         if value == 0:
                             layer.size[key] = layout.size[key]

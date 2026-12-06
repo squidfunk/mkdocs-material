@@ -67,7 +67,7 @@ class Post(Page):
             # drop support for MkDocs' MultiMarkdown syntax, because it is not
             # correctly implemented anyway. When using MultiMarkdown syntax, all
             # date formats are returned as strings and list are not properly
-            # supported. Thus, we just use the relevants parts of `get_data`.
+            # supported. Thus, we just use the relevant parts of `get_data`.
             match: Match = YAML_RE.match(self.markdown)
             if not match:
                 raise PluginError(
@@ -127,7 +127,7 @@ class Post(Page):
         # instance which is reused when rendering views.
         self.excerpt: Excerpt = None
 
-        # Initialize authors and actegories
+        # Initialize authors and categories
         self.authors: list[Author] = []
         self.categories: list[Category] = []
 
