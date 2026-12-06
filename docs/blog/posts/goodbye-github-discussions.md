@@ -87,7 +87,7 @@ Then, as our community continued to expand – and as the vast majority of parti
 
 ### Structural challenges
 
-Despite these measures, we faced serveral structural challenges:
+Despite these measures, we faced several structural challenges:
 
 1. __Material for MkDocs? MkDocs? Same, same__ – All too often, we were perceived as the entry point for the entire ecosystem. As a result, many issues and discussions that actually belonged upstream – such as problems with Python Markdown, MkDocs plugins, or MkDocs itself – landed on our desk. This created additional triage work for redirecting issues.
 

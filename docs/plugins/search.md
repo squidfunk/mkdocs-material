@@ -7,7 +7,7 @@ icon: material/magnify
 
 The search plugin adds a search bar to the header, allowing users to search your
 documentation. It's powered by [lunr.js], a lightweight full-text search engine
-for the browser, elimininating the need for external services, and even works
+for the browser, eliminating the need for external services, and even works
 when building [offline-capable documentation].
 
   [lunr.js]: https://lunrjs.com/
