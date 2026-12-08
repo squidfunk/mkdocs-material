@@ -105,6 +105,9 @@
   "overrides": {
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.5"
+    },
+    "flat-cache@3": {
+      "rimraf": "$rimraf"
     }
   },
   "engines": {
