@@ -27,7 +27,6 @@ developing built-in plugins, we always adhere to the following design principles
   thousands of pages.
 
   [mkdocs]: https://www.mkdocs.org/
-  [design principles]: ../design-principles.md
   [offline-capable documentation]: ../setup/building-for-offline-usage.md
 
 ## Categories
