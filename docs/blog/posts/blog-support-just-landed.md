@@ -189,7 +189,7 @@ behavior and much more.
   [archive]: ../../plugins/blog.md#config.archive
   [category]: ../../plugins/blog.md#config.categories
   [Blog]: blog-support-just-landed/blog.png
-  [Blog post]: blog-support-just-landed/blog-post.png
+  [Blog post]: blog-support-just-landed/blog.png
   [Adding an excerpt]: ../../setup/setting-up-a-blog.md#adding-an-excerpt
   [Adding authors]: ../../setup/setting-up-a-blog.md#adding-authors
   [Adding categories]: ../../setup/setting-up-a-blog.md#adding-categories
