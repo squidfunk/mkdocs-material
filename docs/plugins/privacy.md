@@ -478,6 +478,30 @@ plugins:
       links_noopener: true
 ```
 
+## Security considerations
+
+The privacy plugin downloads assets while MkDocs builds the site. Treat the
+build environment and the asset URLs in the project as part of the trust
+boundary. These tips can help reduce risk:
+
+- __Build untrusted changes in isolation.__ Avoid exposing deployment tokens,
+  cloud credentials, or other secrets to builds that process untrusted
+  contributions. Run them in an isolated worker and restrict its network
+  egress.
+- __Limit asset origins for untrusted content.__ Use `assets_include` to allow
+  only trusted origins, including any redirect and CDN destinations. Without
+  `assets_include`, the plugin rejects localhost names and non-public IP address
+  literals, but it doesn't resolve hostnames before connecting. Use network
+  egress controls to restrict access to internal services.
+- __Treat downloaded files as active content.__ Assets are saved as received;
+  JavaScript and SVG are not sanitized. Fetch only from origins you trust and
+  configure a Content Security Policy at your hosting layer for the resources
+  your site needs.
+- __Don't rely on `.netrc` credentials.__ The plugin doesn't use credentials
+  from the build user's `.netrc` for asset requests or redirects. Fetch
+  protected assets in a separate controlled step and reference the resulting
+  local files from your documentation.
+
 ## Limitations
 
 ### Dynamic URLs
