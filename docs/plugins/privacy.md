@@ -319,7 +319,7 @@ plugins:
 <!-- md:version 9.5.0 -->
 <!-- md:default `true` -->
 
-Use this setting to control whether the plugin should downloads or only report
+Use this setting to control whether the plugin should download or only report
 external assets when they're encountered. If you already self-host all external
 assets, this setting can be used as a safety net to detect links to external
 assets placed by the author in pages:
@@ -329,6 +329,14 @@ plugins:
   - privacy:
       assets_fetch: true
 ```
+
+External asset fetching is performed during the documentation build. Without
+`assets_include`, the plugin rejects localhost names and non-public IP address
+literals. Redirect destinations are checked too. Hostnames are not resolved by
+this check, so use build-runner network egress controls when building untrusted
+projects. When `assets_include` is configured, every requested URL, including
+redirect destinations, must match one of its patterns. A matching pattern can
+intentionally allow private destinations, so include only origins you trust.
 
 ---
 
@@ -357,9 +365,11 @@ This configuration stores the downloaded copies at `my/custom/dir` in the
 <!-- md:version 9.7.0 -->
 <!-- md:default none -->
 
-Use this setting to enable downloading of external assets for specific origins,
-e.g., when using [multiple instances] of the plugin to fine-tune processing of
-external assets for different origins:
+Use this setting to enable downloading of external assets for specific trusted
+origins, e.g., when using [multiple instances] of the plugin to fine-tune
+processing of external assets for different origins. When configured, the
+patterns apply to the initial URL and every redirect destination. Include any
+trusted CDN origins used by those assets as well:
 
 ``` yaml
 plugins:
@@ -367,6 +377,12 @@ plugins:
       assets_include:
         - unsplash.com/*
 ```
+
+Downloaded files are saved as received, with their file extension inferred from
+the response content type where supported. The plugin does not sanitize active
+content such as JavaScript or SVG. Use `assets_include` to identify trusted
+origins when building content that may contain untrusted asset URLs, and apply
+your site's Content Security Policy as appropriate.
 
 ---
 
@@ -461,6 +477,30 @@ plugins:
   - privacy:
       links_noopener: true
 ```
+
+## Security considerations
+
+The privacy plugin downloads assets while MkDocs builds the site. Treat the
+build environment and the asset URLs in the project as part of the trust
+boundary. These tips can help reduce risk:
+
+- __Build untrusted changes in isolation.__ Avoid exposing deployment tokens,
+  cloud credentials, or other secrets to builds that process untrusted
+  contributions. Run them in an isolated worker and restrict its network
+  egress.
+- __Limit asset origins for untrusted content.__ Use `assets_include` to allow
+  only trusted origins, including any redirect and CDN destinations. Without
+  `assets_include`, the plugin rejects localhost names and non-public IP address
+  literals, but it doesn't resolve hostnames before connecting. Use network
+  egress controls to restrict access to internal services.
+- __Treat downloaded files as active content.__ Assets are saved as received;
+  JavaScript and SVG are not sanitized. Fetch only from origins you trust and
+  configure a Content Security Policy at your hosting layer for the resources
+  your site needs.
+- __Don't rely on `.netrc` credentials.__ The plugin doesn't use credentials
+  from the build user's `.netrc` for asset requests or redirects. Fetch
+  protected assets in a separate controlled step and reference the resulting
+  local files from your documentation.
 
 ## Limitations
 

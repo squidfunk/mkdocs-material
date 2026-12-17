@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import errno
+import ipaddress
 import logging
 import os
 import posixpath
@@ -40,7 +41,7 @@ from mkdocs.plugins import BasePlugin, event_priority
 from mkdocs.structure.files import File, Files
 from mkdocs.utils import is_error_template
 from re import Match
-from urllib.parse import ParseResult as URL, urlparse, unquote
+from urllib.parse import ParseResult as URL, urljoin, urlparse, unquote
 from xml.etree.ElementTree import Element, tostring
 
 from .config import PrivacyConfig
@@ -50,6 +51,20 @@ DEFAULT_TIMEOUT_IN_SECS = 5
 
 # -----------------------------------------------------------------------------
 # Classes
+# -----------------------------------------------------------------------------
+
+# Requests session without .netrc credentials on redirects
+class _PrivacySession(requests.Session):
+    # Preserve cross-host auth stripping without reloading .netrc credentials
+    def rebuild_auth(self, prepared_request, response):
+        if (
+            "Authorization" in prepared_request.headers
+            and self.should_strip_auth(
+                response.request.url, prepared_request.url
+            )
+        ):
+            del prepared_request.headers["Authorization"]
+
 # -----------------------------------------------------------------------------
 
 # Privacy plugin
@@ -270,16 +285,13 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
 
         # Check if URL matches one of the inclusion patterns
         if self.config.assets_include:
-            for pattern in self.config.assets_include:
-                if fnmatch(self._path_from_url(url), pattern):
-                    return False
-
-            # File is not included
-            log.debug(
-                f"Excluding external file '{url.geturl()}' {via}due to "
-                f"inclusion patterns"
-            )
-            return True
+            if not self._is_safe_destination(url):
+                log.debug(
+                    f"Excluding external file '{url.geturl()}' {via}due to "
+                    f"inclusion patterns"
+                )
+                return True
+            return False
 
         # Check if URL matches one of the exclusion patterns
         for pattern in self.config.assets_exclude:
@@ -295,8 +307,49 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
             log.warning(f"External file: {url.geturl()} {via}")
             return True
 
+        # Exclude local names and non-public IP address literals
+        if not self._is_safe_destination(url):
+            log.debug(
+                f"Excluding external file '{url.geturl()}' {via}due to "
+                f"destination policy"
+            )
+            return True
+
         # File is not excluded
         return False
+
+    # Check if the given destination is safe to fetch
+    def _is_safe_destination(self, url: URL):
+        if url.scheme.lower() not in ("http", "https"):
+            return False
+
+        # A hostname is required before checking the destination
+        if not url.hostname:
+            return False
+
+        # Inclusion patterns explicitly trust the matching destination
+        if self.config.assets_include:
+            return any(
+                fnmatch(self._path_from_url(url), pattern)
+                for pattern in self.config.assets_include
+            )
+
+        # Otherwise, exclude local names and non-public IP address literals
+        return not _is_local_destination(url.hostname)
+
+    # Validate redirect destination before following it
+    def _validate_redirect(self, res, **kwargs):
+        if res.is_redirect:
+            location = res.headers.get("location")
+            if location:
+                url = urlparse(urljoin(res.url, location))
+                if not self._is_safe_destination(url):
+                    raise requests.RequestException(
+                        f"Redirect to untrusted destination: {url.geturl()}"
+                    )
+
+        # Return response to allow further processing
+        return res
 
     # -------------------------------------------------------------------------
 
@@ -489,23 +542,34 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
             # Download external asset
             log.info(f"Downloading external file: {file.url}")
             try:
-                res = requests.get(
-                    file.url,
-                    headers = {
-                        # Set user agent explicitly, so Google Fonts gives us
-                        # *.woff2 files, which according to caniuse.com is the
-                        # only format we need to download as it covers the range
-                        # range of browsers we're officially supporting.
-                        "User-Agent": " ".join(
-                            [
-                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                                "AppleWebKit/537.36 (KHTML, like Gecko)",
-                                "Chrome/98.0.4758.102 Safari/537.36",
-                            ]
-                        )
-                    },
-                    timeout=DEFAULT_TIMEOUT_IN_SECS,
-                )
+                if not self._is_safe_destination(urlparse(file.url)):
+                    raise requests.RequestException(
+                        f"Destination is not allowed: {file.url}"
+                    )
+
+                # Set user agent explicitly, so Google Fonts gives us *.woff2
+                # files, which according to caniuse.com is the only format we
+                # need to download as it covers the range range of browsers
+                # we're officially supporting.
+                headers = {
+                    "User-Agent": " ".join([
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                        "AppleWebKit/537.36 (KHTML, like Gecko)",
+                        "Chrome/98.0.4758.102 Safari/537.36",
+                    ])
+                }
+
+                # Use a custom requests session preventing .netrc credentials
+                with _PrivacySession() as session:
+                    res = session.get(
+                        file.url,
+                        auth=_ignore_netrc_auth,
+                        headers=headers,
+                        timeout=DEFAULT_TIMEOUT_IN_SECS,
+                        hooks={"response": self._validate_redirect},
+                    )
+
+                # Raise an exception if the request failed
                 res.raise_for_status()
 
             # Intercept errors of type `ConnectionError` and `HTTPError`
@@ -680,6 +744,30 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
             content = bytes(content, "utf-8")
         with open(path, "wb") as f:
             f.write(content)
+
+
+# -----------------------------------------------------------------------------
+# Helper functions
+# -----------------------------------------------------------------------------
+
+# Check if host is local or a non-public IP address literal
+def _is_local_destination(hostname: str) -> bool:
+    # Normalize hostname before checking local names and IP literals
+    hostname = hostname.lower().rstrip(".")
+    if (
+        hostname == "localhost"
+        or hostname.endswith((".localhost", ".local"))
+    ):
+        return True
+
+    try:
+        return not ipaddress.ip_address(hostname).is_global
+    except ValueError:
+        return False
+
+# Prevent implicit .netrc credentials on Privacy downloads
+def _ignore_netrc_auth(request):
+    return request
 
 # -----------------------------------------------------------------------------
 # Data

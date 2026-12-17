@@ -15,6 +15,11 @@
 
 ## Material for MkDocs
 
+### 9.8.3 <small>December 17, 2026</small> { id="9.8.3" }
+
+- Fixed `.netrc` credential leakage in privacy asset fetching ([GHSA-pcq3-h289-56q2](https://github.com/squidfunk/mkdocs-material/security/advisories/GHSA-pcq3-h289-56q2))
+- Blocked local/private-IP asset requests and redirects by default ([GHSA-pfj4-xpx6-c23w](https://github.com/squidfunk/mkdocs-material/security/advisories/GHSA-pfj4-xpx6-c23w))
+
 ### 9.8.2 <small>November 19, 2026</small> { id="9.8.2" }
 
 - Fixed a security vulnerability in the privacy plugin
