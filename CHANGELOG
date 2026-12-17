@@ -1,3 +1,8 @@
+mkdocs-material-9.8.3 (2026-12-17)
+
+  * Fixed .netrc credential leakage in privacy asset fetching
+  * Blocked local/private-IP asset requests and redirects by default
+
 mkdocs-material-9.8.2 (2026-11-19)
 
   * Fixed a security vulnerability in the privacy plugin
