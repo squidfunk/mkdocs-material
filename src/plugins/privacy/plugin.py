@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import errno
+import ipaddress
 import logging
 import os
 import posixpath
@@ -40,7 +41,7 @@ from mkdocs.plugins import BasePlugin, event_priority
 from mkdocs.structure.files import File, Files
 from mkdocs.utils import is_error_template
 from re import Match
-from urllib.parse import ParseResult as URL, urlparse, unquote
+from urllib.parse import ParseResult as URL, urljoin, urlparse, unquote
 from xml.etree.ElementTree import Element, tostring
 
 from .config import PrivacyConfig
@@ -270,16 +271,13 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
 
         # Check if URL matches one of the inclusion patterns
         if self.config.assets_include:
-            for pattern in self.config.assets_include:
-                if fnmatch(self._path_from_url(url), pattern):
-                    return False
-
-            # File is not included
-            log.debug(
-                f"Excluding external file '{url.geturl()}' {via}due to "
-                f"inclusion patterns"
-            )
-            return True
+            if not self._is_safe_destination(url):
+                log.debug(
+                    f"Excluding external file '{url.geturl()}' {via}due to "
+                    f"inclusion patterns"
+                )
+                return True
+            return False
 
         # Check if URL matches one of the exclusion patterns
         for pattern in self.config.assets_exclude:
@@ -295,8 +293,49 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
             log.warning(f"External file: {url.geturl()} {via}")
             return True
 
+        # Exclude local names and non-public IP address literals
+        if not self._is_safe_destination(url):
+            log.debug(
+                f"Excluding external file '{url.geturl()}' {via}due to "
+                f"destination policy"
+            )
+            return True
+
         # File is not excluded
         return False
+
+    # Check if the given destination is safe to fetch
+    def _is_safe_destination(self, url: URL):
+        if url.scheme.lower() not in ("http", "https"):
+            return False
+
+        # A hostname is required before checking the destination
+        if not url.hostname:
+            return False
+
+        # Inclusion patterns explicitly trust the matching destination
+        if self.config.assets_include:
+            return any(
+                fnmatch(self._path_from_url(url), pattern)
+                for pattern in self.config.assets_include
+            )
+
+        # Otherwise, exclude local names and non-public IP address literals
+        return not _is_local_destination(url.hostname)
+
+    # Validate redirect destination before following it
+    def _validate_redirect(self, res, **kwargs):
+        if res.is_redirect:
+            location = res.headers.get("location")
+            if location:
+                url = urlparse(urljoin(res.url, location))
+                if not self._is_safe_destination(url):
+                    raise requests.RequestException(
+                        f"Redirect to untrusted destination: {url.geturl()}"
+                    )
+
+        # Return response to allow further processing
+        return res
 
     # -------------------------------------------------------------------------
 
@@ -489,6 +528,10 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
             # Download external asset
             log.info(f"Downloading external file: {file.url}")
             try:
+                if not self._is_safe_destination(urlparse(file.url)):
+                    raise requests.RequestException(
+                        f"Destination is not allowed: {file.url}"
+                    )
                 res = requests.get(
                     file.url,
                     headers = {
@@ -505,6 +548,7 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
                         )
                     },
                     timeout=DEFAULT_TIMEOUT_IN_SECS,
+                    hooks={"response": self._validate_redirect},
                 )
                 res.raise_for_status()
 
@@ -680,6 +724,27 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
             content = bytes(content, "utf-8")
         with open(path, "wb") as f:
             f.write(content)
+
+
+# -----------------------------------------------------------------------------
+# Helper functions
+# -----------------------------------------------------------------------------
+
+# Check if host is local or a non-public IP address literal
+def _is_local_destination(hostname: str) -> bool:
+    # Normalize hostname before checking local names and IP literals
+    hostname = hostname.lower().rstrip(".")
+    if (
+        hostname == "localhost"
+        or hostname.endswith((".localhost", ".local"))
+    ):
+        return True
+
+    try:
+        return not ipaddress.ip_address(hostname).is_global
+    except ValueError:
+        return False
+
 
 # -----------------------------------------------------------------------------
 # Data
