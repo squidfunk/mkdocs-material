@@ -53,6 +53,20 @@ DEFAULT_TIMEOUT_IN_SECS = 5
 # Classes
 # -----------------------------------------------------------------------------
 
+# Requests session without .netrc credentials on redirects
+class _PrivacySession(requests.Session):
+    # Preserve cross-host auth stripping without reloading .netrc credentials
+    def rebuild_auth(self, prepared_request, response):
+        if (
+            "Authorization" in prepared_request.headers
+            and self.should_strip_auth(
+                response.request.url, prepared_request.url
+            )
+        ):
+            del prepared_request.headers["Authorization"]
+
+# -----------------------------------------------------------------------------
+
 # Privacy plugin
 class PrivacyPlugin(BasePlugin[PrivacyConfig]):
     supports_multiple_instances = True
@@ -532,24 +546,30 @@ class PrivacyPlugin(BasePlugin[PrivacyConfig]):
                     raise requests.RequestException(
                         f"Destination is not allowed: {file.url}"
                     )
-                res = requests.get(
-                    file.url,
-                    headers = {
-                        # Set user agent explicitly, so Google Fonts gives us
-                        # *.woff2 files, which according to caniuse.com is the
-                        # only format we need to download as it covers the range
-                        # range of browsers we're officially supporting.
-                        "User-Agent": " ".join(
-                            [
-                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                                "AppleWebKit/537.36 (KHTML, like Gecko)",
-                                "Chrome/98.0.4758.102 Safari/537.36",
-                            ]
-                        )
-                    },
-                    timeout=DEFAULT_TIMEOUT_IN_SECS,
-                    hooks={"response": self._validate_redirect},
-                )
+
+                # Set user agent explicitly, so Google Fonts gives us *.woff2
+                # files, which according to caniuse.com is the only format we
+                # need to download as it covers the range range of browsers
+                # we're officially supporting.
+                headers = {
+                    "User-Agent": " ".join([
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                        "AppleWebKit/537.36 (KHTML, like Gecko)",
+                        "Chrome/98.0.4758.102 Safari/537.36",
+                    ])
+                }
+
+                # Use a custom requests session preventing .netrc credentials
+                with _PrivacySession() as session:
+                    res = session.get(
+                        file.url,
+                        auth=_ignore_netrc_auth,
+                        headers=headers,
+                        timeout=DEFAULT_TIMEOUT_IN_SECS,
+                        hooks={"response": self._validate_redirect},
+                    )
+
+                # Raise an exception if the request failed
                 res.raise_for_status()
 
             # Intercept errors of type `ConnectionError` and `HTTPError`
@@ -745,6 +765,9 @@ def _is_local_destination(hostname: str) -> bool:
     except ValueError:
         return False
 
+# Prevent implicit .netrc credentials on Privacy downloads
+def _ignore_netrc_auth(request):
+    return request
 
 # -----------------------------------------------------------------------------
 # Data
