@@ -128,6 +128,7 @@ export function watchSearchQuery(
   const value$ = merge(
     worker$.pipe(first(isSearchReadyMessage)),
     fromEvent(el, "keyup"),
+    fromEvent(el, "input"),
     focus$
   )
     .pipe(
