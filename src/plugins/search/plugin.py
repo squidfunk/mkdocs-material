@@ -410,12 +410,29 @@ class Parser(HTMLParser):
             "sub", "sup"               # Sub- and superscripts
         ])
 
+        # Elements to skip, tracked by identity, so that a nested element
+        # with the same tag does not end the exclusion of its ancestor
+        self.excluded = []
+
         # Current context and section
         self.context = []
         self.section = None
 
         # All parsed sections
         self.data = []
+
+    # Check whether the current context is inside a skipped element, either
+    # a tag that is always skipped or an excluded element. Excluded elements
+    # are matched by identity, so that a nested element with the same tag
+    # does not end the exclusion of its ancestor
+    def _is_skipping(self):
+        if self.skip.intersection(self.context):
+            return True
+        for element in self.context:
+            for excluded in self.excluded:
+                if element is excluded:
+                    return True
+        return False
 
     # Called at the start of every HTML tag
     def handle_starttag(self, tag, attrs):
@@ -456,16 +473,16 @@ class Parser(HTMLParser):
 
             # Skip block if explicitly excluded from search
             if key == "data-search-exclude":
-                self.skip.add(el)
+                self.excluded.append(el)
                 return
 
             # Skip line numbers - see https://bit.ly/3GvubZx
             if key == "class" and value == "linenodiv":
-                self.skip.add(el)
+                self.excluded.append(el)
                 return
 
         # Render opening tag if kept
-        if not self.skip.intersection(self.context) and tag in self.keep:
+        if not self._is_skipping() and tag in self.keep:
 
             # Check whether we're inside the section title
             data = self.section.text
@@ -494,15 +511,19 @@ class Parser(HTMLParser):
                     self.section = section
                     break
 
-        # Remove element from skip list
+        # Remove element from excluded elements, matching by identity
         el = self.context.pop()
+        for index, excluded in enumerate(self.excluded):
+            if excluded is el:
+                del self.excluded[index]
+                return
+
+        # Skip tags that are always skipped
         if el in self.skip:
-            if el.tag not in ["script", "style", "object"]:
-                self.skip.remove(el)
             return
 
         # Render closing tag if kept
-        if not self.skip.intersection(self.context) and tag in self.keep:
+        if not self._is_skipping() and tag in self.keep:
 
             # Check whether we're inside the section title
             data = self.section.text
@@ -527,7 +548,7 @@ class Parser(HTMLParser):
 
     # Called for the text contents of each tag
     def handle_data(self, data):
-        if self.skip.intersection(self.context):
+        if self._is_skipping():
             return
 
         # Collapse whitespace in non-pre contexts
