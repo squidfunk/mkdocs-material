@@ -1011,12 +1011,31 @@ class BlogPlugin(BasePlugin[BlogConfig]):
     # either inside the temporary directory or the docs directory
     def _path_to_file(self, path: str, config: MkDocsConfig, *, temp = True):
         assert path.endswith(".md")
+        src_dir = config.docs_dir if not temp else self.temp_dir
         file = File(
             path,
-            config.docs_dir if not temp else self.temp_dir,
+            src_dir,
             config.site_dir,
             config.use_directory_urls
         )
+
+        # Keep both the source and published destination inside their
+        # configured roots, including when existing path components are links.
+        for candidate, root in (
+            (file.abs_src_path, src_dir),
+            (file.abs_dest_path, config.site_dir)
+        ):
+            root = os.path.normcase(os.path.realpath(root))
+            candidate = os.path.normcase(os.path.realpath(candidate))
+            try:
+                if os.path.commonpath((root, candidate)) != root:
+                    raise PluginError(
+                        "Blog path escapes its configured directory"
+                    )
+            except ValueError as error:
+                raise PluginError(
+                    "Blog path escapes its configured directory"
+                ) from error
 
         # Hack: mark file as generated, so other plugins don't think it's part
         # of the file system. This is more or less a new quasi-standard that
