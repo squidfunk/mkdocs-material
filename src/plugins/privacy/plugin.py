@@ -27,6 +27,7 @@ import os
 import posixpath
 import re
 import requests
+import socket
 import sys
 
 from colorama import Fore, Style
@@ -763,7 +764,16 @@ def _is_local_destination(hostname: str) -> bool:
     try:
         return not ipaddress.ip_address(hostname).is_global
     except ValueError:
+        pass
+
+    # Also reject non-canonical IPv4 literals (hex, octal, decimal, shorthand)
+    try:
+        packed = socket.inet_aton(hostname)
+    except OSError:
         return False
+
+    # Reject non-public IPv4 literals
+    return not ipaddress.IPv4Address(packed).is_global
 
 # Prevent implicit .netrc credentials on Privacy downloads
 def _ignore_netrc_auth(request):
